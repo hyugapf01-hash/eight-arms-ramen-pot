@@ -8,10 +8,21 @@ Standard library only.
 
 import os
 import shutil
+import struct
 import sys
 from pathlib import Path
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def png_dimensions(path: Path) -> tuple[int, int]:
+    """Read width/height from the PNG IHDR chunk (bytes 16..24)."""
+    with path.open("rb") as fh:
+        header = fh.read(24)
+    if len(header) < 24 or header[12:16] != b"IHDR":
+        raise ValueError("missing IHDR chunk")
+    width, height = struct.unpack(">II", header[16:24])
+    return width, height
 
 
 def main() -> int:
@@ -26,6 +37,15 @@ def main() -> int:
         signature = fh.read(len(PNG_SIGNATURE))
     if signature != PNG_SIGNATURE:
         print(f"error: {source} is not a valid PNG file", file=sys.stderr)
+        return 1
+
+    try:
+        width, height = png_dimensions(source)
+    except ValueError as exc:
+        print(f"error: {source}: {exc}", file=sys.stderr)
+        return 1
+    if width != height:
+        print(f"error: illustration must be square, got {width}x{height}", file=sys.stderr)
         return 1
 
     output_dir = Path(os.environ.get("OUTPUT_DIR", "/output"))
